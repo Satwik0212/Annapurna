@@ -1,110 +1,119 @@
-## Annapurna Parallel Development Workflow
+# Annapurna Parallel Development Workflow
 
-### Purpose and working rules
+## Purpose and working rules
 
-This is the current coordination guide for Satwik and Santosh. The repository is a monorepo with frontend/, backend/, and docs/ at its root.
+This workflow splits work between Satwik and Santosh while keeping one shared repository and one common main branch. The repository is already a monorepo: frontend/, backend/, and docs/ sit at the repository root.
 
-1. main is the shared stable branch. Do not commit directly to it.
-2. Work on feature-sized branches and open a PR when the agreed package is reviewable.
-3. Use shared contracts and fixtures to work independently. Avoid waiting unless the task truly depends on a merge or decision.
-4. Update the API contract and notify the other owner before changing a shared request/response shape.
-5. Satwik owns database schema, SQLAlchemy models, Alembic migrations, and transaction-critical persistence.
-6. Santosh owns frontend behavior and integration, and can implement agreed API route/service work when a feature package explicitly assigns those paths. Each PR must state the backend paths Santosh owns.
-7. Business behavior marked open remains undecided until Satwik/project owner confirms it. Demo values and vendor examples are not approvals.
-8. Never commit credentials or real customer/payment data.
+1. main is the shared stable branch. Do not commit directly to main.
+2. Start each work package from the latest main and use one feature branch. Open a PR when the complete feature/package is reviewable; tiny internal steps do not need separate PRs.
+3. Keep work in the existing repository structure. Do not make a parallel project folder or review-only clone part of the development workflow.
+4. Work independently against agreed fixtures/contracts when possible. State dependencies and merge order in the PR so neither person waits unnecessarily.
+5. Satwik owns database schema, SQLAlchemy models, Alembic migrations, and transaction-critical persistence. Santosh owns the frontend and assigned backend routes/services. Shared contracts are coordinated.
+6. Business decisions marked Open remain open until Satwik/project owner confirms them. Demo values and vendor examples are not approval.
+7. Never commit credentials, real customer/payment data, or local .env files.
 
-### Repository baseline — PR #5
+## Shared baseline — already completed
 
-PR #5, “chore: organize frontend and backend monorepo,” is the proposed common starting point. It moves the app into frontend/, includes the backend foundation under backend/, keeps shared documents under docs/, and updates root setup/CI.
+PR #5, “chore: organize frontend and backend monorepo,” was merged to main on 2026-12-04 as merge commit 728a2ab. Both developers should work from that integrated main. Do not redo the directory move or re-create the skeleton/API boundary as Phase 1.
 
-Until PR #5 is merged, do not create another structural move or competing baseline PR. Review and fix PR #5 on its branch. Independent planning or fixture work may continue if it does not assume the new branch is already in main.
+What the baseline actually delivers:
+- Frontend app and its API boundary under frontend/; demo remains the default and existing pages are not all wired to the live API.
+- Backend foundation under backend/: FastAPI app, configuration, PostgreSQL SQLAlchemy session/connectivity setup, Alembic configuration and an intentionally empty initial migration.
+- Root docs, README, ignore rules, and frontend build CI for PRs to main.
+- Implemented backend business endpoints: none yet. GET /health is the root health route.
 
-After PR #5 merges, both developers update local main from GitHub and create feature branches from that same integrated base. The target structure is frontend/ for React/Vite and browser demo, backend/ for FastAPI/SQLAlchemy/Alembic/backend tests, and docs/ for contracts/schema/workflow.
+The baseline is not a production ecommerce backend and contains no domain tables.
 
-PR #5 establishes infrastructure only. It does not finish the ecommerce product or implement production APIs.
+## Phase status and next work
 
-### Phase status
-
-| Phase | Status | Notes |
+| Phase | Status | Output / gate |
 |---|---|---|
-| Monorepo/backend foundation | In PR #5; pending merge when written | Frontend move, backend skeleton, empty migration, docs and CI |
-| Frontend API boundary | Already present in proposed baseline history | Demo remains default; most business APIs are placeholders |
-| Phase 2: catalogue | Not started | Confirm product/variant, category, stock, visibility, image decisions |
-| Phase 3: address/cart/orders | Not started | Confirm account, checkout, order status, stock, cancellation and delivery rules |
-| Phase 4: admin and approved business features | Not started | Inventory, fulfillment, auth, coupons, wallet/referrals, payments after gates |
-| Phase 5: finishing and deployment | Not started | Hosting is unselected; production readiness/sign-off required |
+| Shared repo/backend foundation | Complete and merged | PR #5 / commit 728a2ab |
+| Frontend API boundary | Present in baseline history | Demo default; business endpoints are not live |
+| Phase 2: catalogue | Next | Agree product, variant, category, price, stock, visibility and image contract before build |
+| Phase 3: address/cart/orders | Later | Requires approved checkout, inventory, order state, cancellation and delivery rules |
+| Phase 4: admin and approved business features | Later | Inventory, fulfillment, auth, coupons, wallet/referrals, payments only after decision gates |
+| Phase 5: final finishing and deployment | Separate final phase | Provider, domain, backup/restore, security and business sign-off remain open |
 
-Do not start Phase 1 again: its API boundary and backend skeleton are part of the proposed baseline. Phase 2 is next after PR #5 merges into the shared main branch.
+## Ownership boundaries
 
-### Ownership
+### Satwik — backend data and database
 
-#### Satwik — database and persistence
+Owns PostgreSQL schema, SQLAlchemy models and persistence mappings, Alembic migrations, database constraints/indexes, and transaction-critical persistence/data-integrity behavior. Current foundation paths include backend/app/db/ and backend/migrations/. When future models/services are added, make the exact files explicit in each PR. Satwik leads stock consistency, idempotency, ledger persistence and migration review.
 
-Owns backend/app/db/, SQLAlchemy models, assigned repository/persistence modules, backend/migrations/, and database schema changes in docs/database.md. Leads transaction semantics, constraints, idempotency, concurrency safety, and data integrity. Avoid changing frontend behavior or Santosh-owned screens/adapters without coordination.
+Avoid editing Santosh-owned frontend screens/adapters or changing the shared API shape without coordination.
 
-#### Santosh — frontend and assigned API integration
+### Santosh — frontend and assigned backend route/service work
 
-Owns frontend/src/, frontend/public/, frontend package/config files, frontend API adapters, and UI wiring for agreed endpoints. May own backend route/service implementation when explicitly assigned by a feature PR and aligned with Satwik's persistence/data contract. Avoid changing database models, migrations, or persistence semantics without Satwik's agreement. Do not silently change shared API/schema agreements.
+Owns frontend/src/, frontend/public/, frontend package/config, storefront/admin UI, API client/adapters and frontend integration. Santosh also handles backend route and application-service work when assigned in a feature package, such as HTTP request/response mapping and non-persistence business orchestration. Coordinate service interfaces with Satwik before touching transaction-critical persistence.
 
-#### Shared files
+Avoid editing SQLAlchemy models, Alembic migrations, or database transaction primitives without Satwik's agreement. Do not treat client-side checks or totals as authoritative.
 
-Changes to docs/API contracts.md, docs/database.md, root README.md, .github/workflows/, and root .gitignore must be called out in the PR. Agree on one canonical contract/fixture before parallel branches edit the same agreement.
+### Shared responsibilities
+
+API contracts, fixtures, generated OpenAPI compatibility, root README, team workflow and security-sensitive cross-cutting behavior require explicit coordination. A PR changing shared files should name who owns each part and who reviews it. Avoid parallel edits to the same contract or migration.
 
 ## Phase 2 — Catalogue and product administration
 
-**Decision gate:** Confirm one default variant versus multiple variants, category hierarchy, stock representation, public visibility of inactive products, image URL/storage ownership, and mapping from demo price/unitLabel/stockQuantity to the proposed schema. Record confirmed choices; leave undecided items open.
+### Decision gate before implementation
 
-**Satwik package:** Own catalogue schema, migration, persistence, agreed backend read/write endpoints, constraints, and tests. Include request/response examples. Do not add speculative business fields.
+Agree and record: one default variant versus multiple variants; category hierarchy; product and variant fields; unit/pack representation; currency and money shape; price ownership; stock/on-hand/reservation meaning; inactive/unpublished visibility; image URL/storage ownership; pagination/filter behavior. These are currently open unless an owner records a decision.
 
-**Santosh package:** Own typed frontend adapters and storefront/admin catalogue integration against the agreed fixture. Preserve demo mode. Include loading, empty, error, retry, and pagination behavior required by the accepted contract. Do not alter persistence models or invent endpoints.
+Create one representative JSON fixture/OpenAPI example from the agreed contract. The API contract document is a proposed coordination draft until this gate is approved.
 
-**PR order:** Merge backend contract/schema work before dependent live UI integration. Both can draft against the same agreed fixture. Santosh updates his branch and verifies live integration when endpoints are available; demo mode remains usable.
+### Satwik package
 
-## Phase 3 — Address, cart, and orders
+Own catalogue tables/models, migration, constraints, persistence and transaction/data-integrity tests. Implement the persistence-facing API behavior as agreed with Santosh. Include upgrade notes and sample database/API behavior. Do not create speculative schema fields.
 
-**Decision gate:** Confirm guest versus authenticated checkout, account/auth method, order states/transitions, stock reservation/deduction timing, idempotency, cancellation cutoff and stock restoration, delivery zone/slot rules, and price/address snapshots.
+### Santosh package
 
-**Satwik:** Own schema, migrations, transaction-safe persistence for addresses/cart/orders/inventory movements, and idempotency/concurrency tests after semantics are approved.
+Own typed API adapter methods and storefront/admin catalogue integration, plus assigned route/schema/service paths agreed in the PR. Preserve demo mode. Implement loading, empty, error, retry and pagination states required by the accepted contract. Do not invent response fields or modify Satwik-owned persistence without agreement.
 
-**Santosh:** Own assigned API route/service work, typed frontend calls, and account/address/cart/checkout/order UI integration. Keep demo checkout usable until live integration is verified.
+### PR sequencing
 
-**PR order:** Agree fixtures first. Merge persistence/schema and API contracts before dependent UI. Separate backend and frontend PRs when useful; both can proceed against the fixture.
+The two can work in parallel against the shared fixture. Merge schema/persistence/API availability before relying on the live API in the UI. Santosh then updates his branch, verifies the live path, and keeps demo mode functional. If a single PR is cleaner, declare file ownership and migration reviewer explicitly.
 
-## Phase 4 — Admin operations and approved business features
+## Phase 3 — Address, cart and orders
 
-Each row is a feature package with named owners, contract, checks, and merge order.
+Before dependent implementation, confirm guest versus authenticated checkout; auth/session mechanism; address fields; PIN/serviceability source; delivery slots/capacity/fees; order states/transitions; stock reservation or deduction timing; idempotency behavior; cancellation cutoff/refunds; price/tax/address snapshots; payment versus COD behavior.
 
-| Package | Satwik lead | Santosh lead | Required decision |
+Satwik leads schema, migrations and transaction-safe address/cart/order/inventory persistence, including concurrency/idempotency tests. Santosh leads frontend screens/adapters and explicitly assigned HTTP routes/services. Agree fixtures first; publish the backend and frontend work packages with merge order. Quote is advisory unless a reservation rule is explicitly approved; order submission must revalidate authoritative values.
+
+## Phase 4 — Admin and approved business features
+
+Treat each package as a feature-sized unit with owner, accepted contract, authorization, tests, and dependencies.
+
+| Package | Satwik lead | Santosh lead | Decision gate |
 |---|---|---|---|
-| Inventory | Schema, movements, constraints | Admin screens and API integration | Adjustment reasons and stock semantics |
-| Fulfillment | Transitions and audit persistence | Admin/customer screens and integration | Status, cancellation, refund policy |
-| Authentication | Identity/session persistence and security review | Login/account UI and assigned route integration | Password/OTP method and provider |
-| Coupons | Redemption constraints and calculation persistence | Coupon UI and integration | Eligibility, stacking, limits |
-| Wallet/referrals | Immutable ledger, idempotency, persistence | Customer/admin UI and integration | Rewards, expiry, accounting rules |
-| Payments | Payment state/event persistence and webhook support | Checkout handoff/status UI | Provider, sandbox, fees, webhook behavior |
+| Inventory | Schema, movements, constraints, consistency | Admin experience and assigned API routes | Stock semantics and adjustment reasons |
+| Fulfillment | Transition/audit persistence | Admin and customer screens/routes | Statuses, cancellation and refund rules |
+| Authentication | Identity/session persistence and security review | Login/account UI and assigned route/service work | Password/OTP method and provider |
+| Coupons | Redemption constraints and persistence | Coupon UI and route integration | Eligibility, stacking and limits |
+| Wallet/referrals | Ledger/idempotency/persistence | Customer/admin UI and integration | Rewards, expiry, refunds/accounting |
+| Payments | Payment state/event persistence, webhook verification support | Checkout handoff/status and assigned routes | Provider, sandbox, fees and webhook rules |
 
-These are work-split proposals, not product decisions or provider selections. Confirm the decision gate before implementation.
+These assignments are a proposed division of work, not provider or product approval.
 
 ## Phase 5 — Final finishing and deployment
 
-Both developers work from integrated main using focused release PRs.
+This is a separate release phase after feature scope is integrated.
 
-1. Satwik reviews migrations, constraints, concurrency, backups/restores, and recovery.
-2. Santosh reviews responsive behavior, accessibility, error/loading states, and demo-only behavior.
-3. Together validate API/OpenAPI compatibility, authorization, secret handling, payment webhook behavior, logs, and environment separation.
-4. The project owner chooses hosting, domain/DNS/TLS, deployment, backup retention, recovery goals, monitoring, and operating owner. Host IT Smart VPS SM 2 is only a candidate; no provider is selected here.
-5. Deploy to staging, rehearse representative flows, backup restore, and rollback/forward-fix.
-6. Deploy production only after legal, pricing, delivery, payment, and other business details are approved.
+1. Satwik reviews migrations, constraints, concurrency, backups/restores and data recovery.
+2. Santosh reviews responsive UI, accessibility, loading/error states, API behavior and demo-only boundaries.
+3. Together verify OpenAPI/contracts, authorization, secrets, webhook verification, logs, environment separation and release checklist.
+4. The project owner selects hosting, domain/DNS/TLS, deployment method, backup destination/retention, recovery objectives, monitoring, and operations owner. Host IT Smart VPS SM 2 remains a candidate; do not claim it is purchased or selected.
+5. Deploy to staging; exercise approved flows, restore backup, and rehearsal rollback/forward-fix.
+6. Production launch requires approved legal, pricing, delivery, payment, privacy and operational details.
 
-### PR checklist
+## Pull request definition of done
 
-Every feature-sized PR states outcome/user behavior; author, reviewer, exact paths and dependencies; contract, fixtures, migrations and docs changed; exact checks/results; confirmed decisions/open gaps; and migration/deployment/configuration risks.
+Every feature-sized PR states: outcome; author/reviewer and paths owned; API/schema fixture and migration impact; exact checks and results (never claim unrun checks); confirmed decisions and open gaps; deployment/configuration or rollback risks. Merge only after required CI is green and review feedback is addressed.
 
-### Avoiding delays and confusion
+## Avoiding waits and confusion
 
-- Use one shared fixture for the active feature.
-- Work independently against that fixture while the other layer progresses.
-- State dependency and merge order in every PR.
-- Do not repeat PR #5 baseline work as a new Phase 1 task.
-- If an unanswered decision blocks one part, continue independent parts and record the blocked part.
-- Resolve incompatible contracts before merging.
+- Keep one shared repository and one main; the local folder both developers cloned is the common project.
+- Make feature branches from the latest main and open PRs back to main.
+- Use fixtures/mocks to progress UI while backend is in progress.
+- Never restart completed baseline tasks just because docs use an older phase number.
+- If a decision blocks one part, keep working on independent parts and name the blocked dependency.
+- Update affected docs in the same PR when a contract or approved decision changes.
