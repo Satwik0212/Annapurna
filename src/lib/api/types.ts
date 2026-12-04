@@ -1,6 +1,6 @@
 /**
- * Minimal agreed API contract types derived from `docs/API contracts.md`.
- * Keep aligned with FastAPI OpenAPI schemas; do not add speculative fields.
+ * Minimal API contract types based on the shared handover specification.
+ * Keep aligned with the backend OpenAPI schemas; do not add speculative fields.
  */
 
 export interface Money {

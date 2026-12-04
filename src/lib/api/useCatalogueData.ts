@@ -59,7 +59,7 @@ export function useCatalogueData(
     return () => {
       cancelled = true;
     };
-  }, [params?.q, params?.category_id, params?.available_only, params?.sort, tick]);
+  }, [params?.q, params?.category_id, params?.available_only, params?.sort, params?.cursor, params?.limit, tick]);
 
   return { products, categories, loading, error, retry };
 }
