@@ -1,44 +1,62 @@
-# Backend Architecture
+# Backend Architecture and Current Foundation
 
-FastAPI routers handle HTTP/auth/schema; domain services enforce rules; SQLAlchemy persists; Pydantic schemas define API; Alembic evolves schema. Proposed modules: `api/v1`, `core`, `db`, `models`, `schemas`, `repositories`, `services`, `integrations`.
+## Implemented now
 
-## Integrity rules
+The backend in main is a small local foundation, not the planned ecommerce API. Verified files:
 
-Checkout atomically checks/reserves stock, snapshots item prices and creates the order. Use row locks or conditional updates to prevent overselling. Provider calls occur outside long DB locks. Webhooks verify signatures, deduplicate event IDs and enforce state transitions. Money uses integer minor units or explicit PostgreSQL NUMERIC, never binary float. Currency likely INR but must be confirmed.
+    backend/app/main.py                         FastAPI application factory/app
+    backend/app/api/health.py                   GET /health router
+    backend/app/core/config.py                  Typed environment settings
+    backend/app/db/base.py                     SQLAlchemy declarative base
+    backend/app/db/session.py                  Lazy engine, session dependency, DB readiness
+    backend/alembic.ini                         Alembic configuration
+    backend/migrations/env.py                  Settings/metadata integration
+    backend/migrations/versions/20261204_0001_initial_baseline.py  Empty initial revision
+    backend/tests/test_health_and_config.py    Foundation tests
+    backend/pyproject.toml, backend/README.md
 
-Use request-scoped DB sessions, versioned `/api/v1`, UTC ISO timestamps, stable errors and paginated lists. Admin routes require server-side authorization. Keep provider calls behind adapters. Background work must be durable if required; in-process tasks can be lost on restart. Add structured redacted logs, request IDs, health checks, backup monitoring and payment reconciliation. Satwik owns schema/migrations; see ownership files.
+The route GET /health is at the root, not under /api/v1. The initial migration creates no domain tables. No auth, catalogue, cart, order, checkout, inventory, payment, or admin business APIs exist in this baseline. Frontend business adapters must not be described as server implementation.
 
-## Module responsibilities and file names
+## Target backend layering (proposal)
 
-Proposed mapping (coordinate exact ownership before files are created): `app/api/v1/endpoints/auth.py` handles identity HTTP calls; `catalogue.py`, `cart.py`, `addresses.py`, `serviceability.py`, `orders.py`, `payments.py` expose feature routes; `admin.py` or `admin_*.py` applies admin router dependencies. `app/schemas/` contains request/response DTOs. `app/services/` enforces rules; transaction-critical `checkout.py`, `inventory.py`, `payments.py` are Satwik-owned/reviewed. `app/integrations/payments/<provider>.py`, `otp/<provider>.py` implement vendor adapters. See Santosh and Satwik role files for ownership boundaries.
+When features are approved, use FastAPI routers for HTTP, Pydantic request/response schemas, application/domain services for rules, persistence/repositories and SQLAlchemy for data, and Alembic for schema changes. Target packages might include api/v1, core, db, models, schemas, repositories, services and integrations; do not create empty modules just to match the diagram. Add files with an assigned feature and PR.
 
-## Request lifecycle
+### Ownership
 
-1. Middleware assigns/propagates request ID, validates host/security settings and records latency.
-2. Router validates path/query/body via Pydantic; authentication dependency resolves actor.
-3. Authorization checks role and resource ownership.
-4. Service loads authoritative state and applies domain invariants.
-5. Transaction commits or rolls back; exceptions map to safe stable error codes.
-6. Response schema allowlists exposed fields; logs include outcome and request ID, not secrets.
+Satwik leads schema, ORM models, migrations, persistence interfaces and transaction-critical data integrity. Santosh owns frontend and may own explicitly assigned API routers/request-response mapping/application orchestration. Each PR lists its exact backend files and review dependencies. Shared OpenAPI/API changes are coordinated. See santosh.md and satwik.md.
 
-Avoid hidden commits in repositories. Service transaction boundary should be obvious. For multi-step checkout, acquire locks in consistent order and keep transaction short. Use a unique constraint/idempotency record to defend against concurrent duplicate submissions, not only an in-memory check.
+## Request lifecycle (target)
 
-## Order/payment state machine
+1. Middleware assigns a request ID and applies approved request-size/security settings.
+2. Router validates path/query/body using request schemas.
+3. Authentication resolves the actor; authorization checks role and resource ownership.
+4. Application service loads authoritative state and applies approved business rules.
+5. A clear transaction boundary commits or rolls back persistence changes.
+6. Response schema allowlists fields; logs contain request ID/outcome but not passwords, OTPs, tokens or secrets.
 
-Represent valid transitions centrally, e.g. `pending_payment -> confirmed` only after verified payment; COD may enter confirmed only after order acceptance; `confirmed -> packing -> ready_for_dispatch -> out_for_delivery -> delivered`. Cancellation/refunds require explicit policy and inventory/payment side effects. This is a proposed illustration, not approved statuses. Store each transition event with actor, timestamp, reason and request ID. Reject illegal or stale transitions with 409. Webhooks may arrive late, duplicated or out of order; event deduplication and reconciliation are mandatory.
+Repositories should not commit hidden transactions. For checkout, use a short transaction and consistent locking/conditional updates. Use database uniqueness/idempotency constraints for duplicate submissions; an in-memory check is insufficient.
 
-## Authentication/session decision
+## Integrity rules (target requirements)
 
-Choose token vs server-side session before frontend integration. If cookie sessions: HttpOnly, Secure, SameSite, CSRF tokens for state-changing requests, rotation and revocation. If bearer tokens: avoid localStorage for long-lived credentials, define refresh rotation and XSS exposure mitigation. Never invent “single device” as a UI-only feature; enforce sessions server-side if selected. Keep admin and customer authorization scopes explicit.
+- Server recalculates price, discounts, tax, delivery fees, stock, serviceability and permissions.
+- Money uses integer minor units or fixed-precision PostgreSQL NUMERIC, never binary floating point. Currency remains to be approved.
+- Order lines preserve price/product/address snapshots after confirmation.
+- Inventory reservation/deduction semantics must be selected before checkout implementation.
+- Payment calls occur outside long-held DB locks. Verify webhook signatures over raw bytes, deduplicate provider events, match amount/currency, enforce state transitions, and reconcile.
+- Admin routes enforce authorization server-side; hiding a UI control is not access control.
 
-## Environment settings (names are proposals)
+## API and error behavior (target)
 
-`APP_ENV`, `APP_DEBUG`, `PUBLIC_BASE_URL`, `DATABASE_URL`, `AUTH_SIGNING_KEY` or session secret, `CORS_ALLOWED_ORIGINS`, `LOG_LEVEL`, provider credentials, webhook secrets, `BACKUP_*` and `RATE_LIMIT_*`. Store actual values in deployment secret storage or protected environment. `.env.example` contains dummy values only. Production startup fails closed if required secret is absent or weak.
+Proposed business API prefix is /api/v1. The root health endpoint remains /health unless a deliberate contract/code change is agreed. Use UTC ISO-8601 timestamps, bounded pagination, stable error codes and safe messages. Expected validation/not-found/forbidden/conflict/throttled errors are distinct; unexpected failures return safe 5xx without stack traces or secrets. See docs/API contracts.md for proposed payloads.
 
-## Failure and recovery
+## Auth and sessions (open design)
 
-Classify expected errors (validation, not found, forbidden, conflict, throttled) separately from unexpected 5xx. Retry only safe/idempotent provider/database operations. Health endpoints should distinguish liveness from readiness and avoid exposing dependency credentials. Database outage returns a safe service error; no checkout should be “accepted” without durable order state. Payment timeout leaves a reconcilable pending record. Periodic reconciliation compares local pending/settled rows against provider statement/API and surfaces mismatches for operator action.
+Choose cookie session versus bearer token/refresh design before live integration. Cookie sessions require HttpOnly/Secure/SameSite settings and CSRF defense for state-changing requests. Bearer designs require rotation/revocation and XSS exposure mitigation; do not put long-lived credentials in localStorage. Define separate admin/customer authorization scopes. Exact identity method, OTP policy, and single-device semantics remain open.
 
-## Release checklist
+## Settings and operations
 
-Review OpenAPI diff; migrate staging; verify environment configuration; run backup; apply migration once; start compatible application version; smoke-check health/catalogue/auth/checkout test path; inspect logs/metrics; verify webhook reachability; verify rollback/forward-fix plan. Do not run schema migration independently on every app worker.
+Current settings are APP_ENV, APP_DEBUG, APP_NAME, LOG_LEVEL, DATABASE_URL and CORS_ALLOWED_ORIGINS as implemented in backend/app/core/config.py. Future auth/provider/rate-limit/backup settings are proposals; actual secrets belong in protected environment configuration, not Git. Production must fail closed when required secrets/configuration are missing or unsafe.
+
+## Failures and release
+
+A database outage must not result in a falsely accepted order. A provider timeout should leave a reconcilable pending record if payments are implemented. Retry only safe/idempotent work. Add durable background processing only when needed; process-local tasks can be lost on restart. Before launch, validate OpenAPI, migrate staging, verify backup/restore, run approved checkout smoke flow, inspect redacted logs and document forward-fix/rollback. Never run schema migration independently on every application worker.
