@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, assertApiMode } from './client';
 import { isDemoMode } from './config';
 import { demoAdapter } from './demoAdapter';
 import type {
@@ -65,6 +65,7 @@ export const catalogueApi = {
   },
 
   createAdminProduct(payload: AdminProductPayload): Promise<CatalogueProduct> {
+    if (isDemoMode()) return assertApiMode('catalogueApi.createAdminProduct');
     return apiClient.post<CatalogueProduct>('/admin/products', payload);
   },
 
@@ -72,6 +73,7 @@ export const catalogueApi = {
     id: string,
     payload: Partial<AdminProductPayload>
   ): Promise<CatalogueProduct> {
+    if (isDemoMode()) return assertApiMode('catalogueApi.updateAdminProduct');
     return apiClient.patch<CatalogueProduct>(
       `/admin/products/${encodeURIComponent(id)}`,
       payload

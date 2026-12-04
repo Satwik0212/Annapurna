@@ -97,3 +97,12 @@ export const apiClient = {
     return (await res.json()) as HealthResponse;
   },
 };
+
+export function assertApiMode(operation: string): Promise<never> {
+  return Promise.reject(
+    new ApiClientError(501, {
+      code: 'api_only_in_demo_mode',
+      message: `${operation} is API-only and disabled in demo mode. Use AppStoreContext for demo state or set VITE_DATA_MODE=api.`,
+    })
+  );
+}

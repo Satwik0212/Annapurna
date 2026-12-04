@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, assertApiMode } from './client';
 import { isDemoMode } from './config';
 import type { Money, PaginatedList } from './types';
 
@@ -121,6 +121,7 @@ export const ordersApi = {
   },
 
   getCheckoutQuote(payload: QuoteRequest): Promise<QuoteResponse> {
+    if (isDemoMode()) return assertApiMode('ordersApi.getCheckoutQuote');
     return apiClient.post<QuoteResponse>('/checkout/quote', payload);
   },
 
@@ -128,6 +129,7 @@ export const ordersApi = {
     payload: CreateOrderRequest,
     idempotencyKey: string
   ): Promise<OrderDetail> {
+    if (isDemoMode()) return assertApiMode('ordersApi.createOrder');
     return apiClient.post<OrderDetail>('/orders', payload, {
       headers: {
         'Idempotency-Key': idempotencyKey,
@@ -136,15 +138,18 @@ export const ordersApi = {
   },
 
   getOrders(cursor?: string): Promise<PaginatedList<OrderSummary>> {
+    if (isDemoMode()) return assertApiMode('ordersApi.getOrders');
     const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
     return apiClient.get<PaginatedList<OrderSummary>>(`/orders${qs}`);
   },
 
   getOrderById(orderId: string): Promise<OrderDetail> {
+    if (isDemoMode()) return assertApiMode('ordersApi.getOrderById');
     return apiClient.get<OrderDetail>(`/orders/${encodeURIComponent(orderId)}`);
   },
 
   cancelOrder(orderId: string, reason?: string): Promise<OrderDetail> {
+    if (isDemoMode()) return assertApiMode('ordersApi.cancelOrder');
     return apiClient.post<OrderDetail>(
       `/orders/${encodeURIComponent(orderId)}/cancel`,
       reason ? { reason } : {}

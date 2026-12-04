@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, assertApiMode } from './client';
 import { isDemoMode } from './config';
 
 export interface AuthCustomer {
@@ -29,10 +29,12 @@ export interface DeletionRequestResponse {
 
 export const authApi = {
   register(payload: RegisterRequest): Promise<AuthCustomer> {
+    if (isDemoMode()) return assertApiMode('authApi.register');
     return apiClient.post<AuthCustomer>('/auth/register', payload);
   },
 
   login(payload: LoginRequest): Promise<AuthCustomer> {
+    if (isDemoMode()) return assertApiMode('authApi.login');
     return apiClient.post<AuthCustomer>('/auth/login', payload);
   },
 
@@ -44,14 +46,17 @@ export const authApi = {
   },
 
   getMe(): Promise<AuthCustomer> {
+    if (isDemoMode()) return assertApiMode('authApi.getMe');
     return apiClient.get<AuthCustomer>('/me');
   },
 
   updateMe(payload: { name?: string; email?: string; phone?: string }): Promise<AuthCustomer> {
+    if (isDemoMode()) return assertApiMode('authApi.updateMe');
     return apiClient.patch<AuthCustomer>('/me', payload);
   },
 
   requestDeletion(): Promise<DeletionRequestResponse> {
+    if (isDemoMode()) return assertApiMode('authApi.requestDeletion');
     return apiClient.post<DeletionRequestResponse>('/me/deletion-requests');
   },
 };

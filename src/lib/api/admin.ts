@@ -1,4 +1,5 @@
-import { apiClient } from './client';
+import { apiClient, assertApiMode } from './client';
+import { isDemoMode } from './config';
 import type { OrderDetail } from './orders';
 
 export interface AdminOrderStatusPayload {
@@ -24,6 +25,7 @@ export const adminApi = {
     orderId: string,
     payload: AdminOrderStatusPayload
   ): Promise<OrderDetail> {
+    if (isDemoMode()) return assertApiMode('adminApi.updateOrderStatus');
     return apiClient.patch<OrderDetail>(
       `/admin/orders/${encodeURIComponent(orderId)}/status`,
       payload
@@ -33,6 +35,7 @@ export const adminApi = {
   adjustInventory(
     payload: AdminInventoryAdjustmentPayload
   ): Promise<AdminInventoryAdjustmentResponse> {
+    if (isDemoMode()) return assertApiMode('adminApi.adjustInventory');
     return apiClient.post<AdminInventoryAdjustmentResponse>(
       '/admin/inventory/adjustments',
       payload
