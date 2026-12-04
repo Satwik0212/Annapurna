@@ -9,6 +9,8 @@ import type {
 } from './types';
 
 export { apiClient, ApiClientError, API_BASE_URL, DATA_MODE, demoAdapter, isDemoMode };
+export { catalogueApi } from './catalogue';
+export { useCatalogueData } from './useCatalogueData';
 export type * from './types';
 
 /**
