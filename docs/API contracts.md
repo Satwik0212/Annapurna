@@ -1,73 +1,92 @@
-# REST API Contracts
+# REST API Contracts — Proposed Business API
 
-Proposed contract for coordination; business rules and providers require approval. Root `/api/v1` (domain open), JSON UTF-8, opaque string IDs, UTC ISO-8601. Money: `{ "amount_minor": 12500, "currency": "INR" }` (currency confirm). Auth scheme TBD. Mutations accept `Idempotency-Key` where indicated.
+## Implementation status first
 
-Common list: `{ "items": [], "next_cursor": null }`. Error: `{ "error": { "code": "validation_error", "message": "Readable message", "fields": [], "request_id": "..." } }`. Never expose stack traces.
+Only GET /health currently exists in backend/app/api/health.py, at the root path. The backend has no implemented business endpoints and no ecommerce tables. The routes below are proposed contracts for coordinated future work; frontend adapters do not prove that an endpoint exists. FastAPI-generated OpenAPI and accepted fixtures become the machine-readable authority when endpoints are implemented.
 
-| Method and path | Request | Response / rule |
+## Shared conventions
+
+- Business API prefix: /api/v1. Health remains GET /health outside that prefix.
+- JSON UTF-8 over HTTPS. IDs are opaque strings (UUID proposal), never personal data.
+- Timestamps are UTC ISO-8601. Page results use {"items":[],"next_cursor":null}; cursor is opaque and limit bounded (proposal default 20, max 100).
+- Money is {"amount_minor":12500,"currency":"INR"}; currency has not been approved. Never use floats. Persist agreed units consistently.
+- Authentication/session method and token transport are OPEN. Do not ship a guessed scheme. Customer resources require ownership checks; admin routes require server-side authorization.
+- Mutating/retryable operations use Idempotency-Key where specified. Duplicate same-key/same-request returns the original result; same key with a different normalized request returns 409.
+- Common error: {"error":{"code":"validation_error","message":"Readable safe message","fields":[{"path":"quantity","code":"min_value"}],"request_id":"opaque-id"}}. Never echo passwords, OTPs, secrets or stack traces.
+- Expected statuses: 400 malformed request, 401 unauthenticated, 403 forbidden, 404 unavailable/not found, 409 state/stock/idempotency conflict, 422 field validation, 429 rate limited, 5xx unexpected server failure.
+
+## Proposed endpoint catalogue
+
+| Method/path | Request | Response and required behavior |
 |---|---|---|
-| POST `/auth/register` | `{name,email?,phone,password}` | 201 customer/session; identity policy open |
-| POST `/auth/login` | `{identifier,password}` | session/token; rate limited |
-| POST `/auth/otp/request` | `{phone,purpose}` | challenge accepted; no code disclosure |
-| POST `/auth/otp/verify` | `{challenge_id,code}` | consume once; issue session |
-| GET `/products?q=&category_id=&cursor=` | query | items with variants, price, images, availability |
-| GET `/products/{id}` | — | detail; only published items |
-| GET `/categories` | — | `{items:[{id,name,slug,parent_id}]}` |
-| GET `/cart` | — | item quantities and display prices; server recalculates checkout |
-| PUT `/cart/items/{variant_id}` | `{quantity}` | updated cart; quantity positive |
-| DELETE `/cart/items/{variant_id}` | — | 204 |
-| POST `/serviceability/check` | `{pincode}` | `{serviceable,available_slots:[]}` |
-| POST `/checkout/quote` | `{address_id,slot_id?,coupon_code?,wallet_amount_minor?}` | recalculated quote and expiry; advisory only |
-| POST `/orders` | `{address_id,slot_id?,coupon_code?,payment_method,wallet_amount_minor?}` | 201 order/payment; revalidate; idempotent |
-| GET `/orders` or `/orders/{id}` | cursor | caller-owned orders/status history |
-| POST `/orders/{id}/cancel` | `{reason?}` | policy-allowed transition only |
-| POST `/payments/webhooks/{provider}` | raw provider body | verify signature, dedupe and acknowledge |
-| PATCH `/admin/orders/{id}/status` | `{status,reason?}` | role check, valid transition and audit |
-| POST `/admin/inventory/adjustments` | `{variant_id,delta,reason}` | audited adjustment |
-| POST/PATCH `/admin/products[/id]` | product fields | owner role; validate and audit |
+| GET /health | none | Current root health payload described below; not under /api/v1 |
+| POST /api/v1/auth/register | {name,email?,phone?,password} | 201 customer/session only if identity/verification policy permits; never return hash |
+| POST /api/v1/auth/login | {identifier,password} | session/token per chosen auth design; generic failure; throttled |
+| POST /api/v1/auth/logout | authenticated session | 204; revoke current session/refresh credential |
+| POST /api/v1/auth/otp/request | {phone,purpose} | generic {challenge_id,expires_in}; only if OTP/provider selected |
+| POST /api/v1/auth/otp/verify | {challenge_id,code} | consume once; issue chosen session; bounded attempts |
+| GET /api/v1/me | authenticated | {id,name,email?,phone?,created_at} |
+| PATCH /api/v1/me | approved profile fields only | updated public profile; reject role/status fields |
+| GET /api/v1/addresses | authenticated | {items:[Address]} for caller only |
+| POST /api/v1/addresses | AddressInput | 201 Address; validate normalized PIN |
+| PATCH /api/v1/addresses/{id} | allowed address fields | updated caller-owned address |
+| DELETE /api/v1/addresses/{id} | none | 204; preserve order snapshots |
+| GET /api/v1/categories | optional parent_id/active | {items:[{id,name,slug,parent_id}]} |
+| GET /api/v1/products | q?,category_id?,available_only?,sort?,cursor?,limit? | {items:[Product],next_cursor}; public items only |
+| GET /api/v1/products/{id} | none | Product detail; unpublished item is not public |
+| GET /api/v1/cart | authenticated or approved guest key | Cart with quantities/display prices; prices informational |
+| PUT /api/v1/cart/items/{variant_id} | {quantity} | Updated Cart; integer positive and bounded |
+| DELETE /api/v1/cart/items/{variant_id} | none | 204 |
+| POST /api/v1/serviceability/check | {pincode} | {serviceable,available_slots:[]}; source/shape open |
+| POST /api/v1/checkout/quote | {address_id,slot_id?,coupon_code?,wallet_amount_minor?} | Quote with totals, expiry, issues; advisory, not a reservation unless decided |
+| POST /api/v1/orders | {address_id,slot_id?,coupon_code?,payment_method, wallet_amount_minor?}; Idempotency-Key required | 201 Order and optional payment_action; revalidate price/stock/serviceability in transaction |
+| GET /api/v1/orders | cursor?,limit? | caller-owned {items:[Order],next_cursor} |
+| GET /api/v1/orders/{id} | none | caller-owned Order with allowed status history |
+| POST /api/v1/orders/{id}/cancel | {reason?} | state/policy-allowed cancellation only; explicit stock/payment effects |
+| POST /api/v1/payments/webhooks/{provider} | raw provider bytes/signature headers | verify signature, deduplicate, validate amount/currency, durable handling before ack |
+| GET /api/v1/admin/orders | filters/cursor/limit | authorized admin list |
+| PATCH /api/v1/admin/orders/{id}/status | {status,reason?} | authorized valid transition + audit; reject arbitrary transition |
+| POST /api/v1/admin/products | ProductInput | authorized product; inventory is not silently set here |
+| PATCH /api/v1/admin/products/{id} | allowed product fields | authorized update and audit |
+| POST /api/v1/admin/inventory/adjustments | {variant_id,delta,reason} | audited movement + resulting stock; permission required |
 
-Use 401 unauthenticated, 403 unauthorized, 409 stock/state conflict, 422 invalid input, 429 throttled. Never trust client prices, roles, payment status or stock. Generate OpenAPI from FastAPI and coordinate breaking changes before merge.
+Optional reviews, coupons, wallet/referral, notification, invoice, GPS and bulk endpoints require their own approved policies and payloads before implementation. Provider webhook wire formats cannot be finalized until a provider is selected.
 
-## Contract conventions in detail
+## Core response shapes (proposals)
 
-All IDs are opaque and must not encode personal data. Unknown fields should be rejected or ignored consistently; choose strict Pydantic models for writes. Optional fields are omitted when absent, never overloaded with empty strings. `null` means explicitly cleared only where allowed. Limit and cursor are bounded (proposal: default 20, maximum 100); cursor is opaque. Lists have stable ordering, normally newest first or explicit sort key. Error `request_id` is safe to share with support. Validation errors identify field paths but never echo passwords, OTPs or secrets. Use `ETag`/`If-Match` only if concurrent admin editing needs optimistic concurrency; not required at launch.
+Money:
 
-## Detailed endpoint field rules
+    {"amount_minor":12500,"currency":"INR"}
 
-### Authentication and profile
+Product:
 
-`POST /auth/register` is a proposed password registration contract. `name` required 1–120 chars; email/phone normalization and which is mandatory must be decided. Password is transmitted only over TLS, never returned or logged. If OTP verification is mandatory, create a pending account and do not return an authenticated session until verified. Response customer excludes password hash and internal flags. `POST /auth/login` accepts normalized identifier and password; failures use a generic message. `POST /auth/logout` revokes current refresh/session credential and returns 204. `GET /me` returns `{id,name,email,phone,created_at}`. `PATCH /me` only allows approved profile fields; role/status cannot be changed by customer. `POST /me/deletion-requests` returns `{request_id,status,submitted_at}`; deletion workflow and retention are open.
+    {"id":"opaque-id","slug":"tomatoes","name":"Tomatoes","description":"...","category":{"id":"cat-id","name":"Vegetables","slug":"vegetables"},"images":[{"url":"https://...","alt":"Fresh tomatoes"}],"variants":[{"id":"variant-id","label":"500 g","unit":"g","price":{"amount_minor":12000,"currency":"INR"},"available":true}]}
 
-### OTP
+Quote:
 
-Request body proposal: `{ "phone": "+91...", "purpose": "recovery" }`. Return generic `{ "challenge_id":"...", "expires_in":300 }` even if destination is unknown, to limit enumeration. Verify body `{ "challenge_id":"...", "code":"123456" }`; success consumes challenge, failed attempts are bounded, and code is never in response/log. Provider, code length, expiration, delivery charges and resend cooldown are open. Separate login OTP from account recovery so challenge scope cannot be changed by client.
+    {"quote_id":"opaque-id","expires_at":"2026-12-04T18:00:00Z","items":[{"variant_id":"variant-id","quantity":1,"unit_price":{"amount_minor":12000,"currency":"INR"},"line_total":{"amount_minor":12000,"currency":"INR"}}],"subtotal":{"amount_minor":12000,"currency":"INR"},"discount":{"amount_minor":0,"currency":"INR"},"delivery_fee":{"amount_minor":0,"currency":"INR"},"tax":{"amount_minor":0,"currency":"INR"},"total":{"amount_minor":12000,"currency":"INR"},"amount_due":{"amount_minor":12000,"currency":"INR"},"issues":[]}
 
-### Catalogue and search
+Order response proposal: {id,number,status,payment_status,items,totals,created_at,payment_action?}. Order items and delivery address are immutable snapshots. payment_action may contain only provider-approved redirect/public token data, never private provider credentials.
 
-Product response proposal: `{id,slug,name,description,category:{id,name,slug},images:[{url,alt}],media_video_url?,variants:[{id,sku?,label,unit,price,available}],rating_summary?}`. Never expose internal cost price or supplier notes. `GET /products` supports `q`, `category_id`, `available_only`, `cursor`, `limit`, and explicit `sort` enum. Search escaping and maximum query length are enforced. Inactive/unpublished products return 404 to public callers. Availability is a read hint and must be rechecked at checkout.
+## Field and security rules
 
-### Cart and quote
+- Registration identity fields, normalization and required identifiers remain open. Password is TLS-only, never logged/returned; verification policy must be selected.
+- OTP responses never reveal the code or whether a destination is registered; challenges are hashed, purpose-bound, expiring, one-use and rate-limited if OTP is adopted.
+- Catalogue query length, sort enum, cursor and limit are bounded. Do not expose supplier cost, internal notes, private inventory or audit data.
+- Cart display prices are hints. Quote/order always re-read prices, discount rules, tax, delivery, stock and serviceability from the server.
+- Address/order IDs are authorized by customer ownership. Admin role is enforced by server for every admin route.
+- Order states shown by existing demo are not authoritative. Illustrative proposed states are pending_payment, confirmed, packing, ready_for_dispatch, out_for_delivery, delivered, cancel_requested, cancelled, payment_failed, refund_pending and refunded; approve a transition table before coding.
+- Verify payment webhook signature over the raw body, persist event identity/hash, deduplicate, match order/reference/amount/currency and reconcile delayed/out-of-order events. Redirect alone never confirms payment.
+- Inventory changes use a dedicated audited adjustment endpoint; product PATCH must not silently overwrite stock. Bulk mutations, if approved, need bounded size and dry-run/validation behavior.
 
-`PUT /cart/items/{variant_id}` accepts `{quantity:1}` with integer min 1 and approved maximum. The service rejects discontinued variants and merges an existing line. Cart line display price is informational. Quote response proposal: `{quote_id,expires_at,items:[{variant_id,name,quantity,unit_price,line_total}],subtotal,discount,delivery_fee,tax,total,wallet_applied,amount_due,issues:[]}`. Every monetary component uses the agreed money object. Quote is not a stock reservation unless the business explicitly chooses that behavior.
+## Current health contract
 
-### Order creation and state responses
+GET http://localhost:8000/health currently returns a safe shape such as:
 
-`POST /orders` must include `Idempotency-Key` (UUID/random opaque token), and request contains only address/slot/coupon/payment intent/wallet amount. Duplicate key by same customer returns the original result; reuse with a different normalized body returns 409. Return `{id,number,status,payment_status,items,totals,created_at,payment_action?}`. `payment_action` contains only provider-approved redirect/token data, never secret credentials. Order number is display-only; authorize access by ID and customer ownership. The server copies delivery address and line description/price into immutable order snapshots.
+    {"status":"ok","service":"annapurna-api","environment":"development","database":"ready"}
 
-Proposed order states: `pending_payment`, `confirmed`, `packing`, `ready_for_dispatch`, `out_for_delivery`, `delivered`, `cancel_requested`, `cancelled`, `payment_failed`, `refund_pending`, `refunded`. This is illustrative, not approved. Implement a transition table with actor, source-state, target-state and side effects. Do not allow arbitrary PATCH of `status`. Cancellation before packing was mentioned in planning; refund/COD effects and exact edge cases remain open.
+The database value may be ready, not_configured, or unavailable. This is liveness/readiness information, not proof that business APIs are live.
 
-### Payment webhook
+## Contract change and compatibility process
 
-Provider-specific endpoint receives raw bytes. Verify signature and timestamp before JSON parsing or state mutation. Persist unique provider event ID and raw-payload hash (not necessarily full body) for replay detection. Match order/payment reference, amount and currency; ignore duplicate event safely; reject invalid signature. Return the provider's required acknowledgement only after durable receipt/processing policy is defined. On delayed or out-of-order events, apply monotonic transition rules and reconcile with provider API where available. Provider and exact wire format must be added in a provider-specific appendix before integration.
-
-### Admin catalogue and inventory
-
-Product create/update schemas must separate public product fields, variant prices and inventory quantities. Inventory change is a dedicated endpoint with signed integer delta, required reason enum/text, request id and actor audit. Do not allow product PATCH to silently change stock. Adjustment response includes resulting on-hand/reserved values and movement ID. Bulk operations need a dry-run/validation response and bounded batch size. Admin single-owner role is server enforced; UI visibility is not authorization.
-
-## Endpoint inventory to agree before build
-
-Required core: auth/register/login/logout/me; products list/detail/categories; address CRUD; serviceability; cart read/upsert/remove; quote; order create/list/detail/cancel; payment intent/status/webhook; admin products and variants; inventory adjustment; admin order list/detail/status; dashboard summary. Optional and approval-dependent: reviews, coupons, wallet ledger/top-up, referrals, notifications, invoices download, GPS, OTP login, bulk product editing. Do not expose optional endpoints until their business policy, authorization and data retention are defined.
-
-## Contract versioning and compatibility
-
-FastAPI-generated OpenAPI is the machine-readable contract. Keep example JSON fixtures for success, validation failure, auth failure and conflict. Frontend should derive TypeScript types from the agreed OpenAPI or maintain types with a documented review step; avoid hand-maintained duplicate shapes. Additive optional response properties are generally compatible; renaming/removing fields, changing enum semantics or making an optional request field mandatory is breaking. Coordinate release or create `/api/v2` if old clients must continue working. Never silently change currency units or status meanings.
+Before a feature starts, approve its payload fixture and schema. Implement backend OpenAPI and frontend type/adapter together against that fixture. Additive optional response fields are generally compatible; renaming/removing fields, changing enum meanings, currency units or making optional fields mandatory is breaking. Coordinate a compatible rollout or version path. Never silently change money or state semantics.
