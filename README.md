@@ -35,9 +35,13 @@ Built with **React 18 + Vite + TypeScript + Tailwind CSS + Framer Motion + Lucid
 - Node.js `v18+` or `v20+` / `v22+`
 - npm `v9+` or `v10+`
 
-### Installation & Run
+### Installation & Run (Frontend)
+
+The React/Vite frontend lives in `frontend/`:
 
 ```bash
+cd frontend
+
 # Install dependencies
 npm install
 
@@ -50,6 +54,11 @@ npm run build
 # Preview production build locally
 npm run preview
 ```
+
+### Backend & Handover Documentation
+
+- **Backend foundation**: See [`backend/README.md`](backend/README.md) for Python, FastAPI, PostgreSQL, and Alembic setup.
+- **Handover & architecture docs**: See [`docs/`](docs/README.md) for API contracts, database proposals, and team workflow.
 
 ---
 
