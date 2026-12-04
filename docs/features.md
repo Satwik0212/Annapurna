@@ -1,49 +1,44 @@
-# Feature Catalogue
+# Feature Catalogue and Status
 
-The planning summary listed these capabilities. Unless explicitly marked confirmed, behaviors below are proposals requiring business approval.
+This document describes planned product behavior, not proof that it exists in code. “Current” means present in main baseline; “Planning” means discussed but not fully implemented; “Open” means owner decision required before dependent behavior is built.
 
-| Feature | Outcome and implementation | Status / open detail |
+| Feature | Intended outcome / implementation direction | Status and open decision |
 |---|---|---|
-| Storefront | Responsive React/Vite/Tailwind product browsing | Web first confirmed |
-| Accounts | FastAPI registration/login and customer-owned data | Identity/password/OTP design open |
-| OTP recovery | Expiring, one-use, rate-limited provider challenge | Mentioned; provider/cost open |
-| Addresses | Multiple saved addresses with PIN validation | Mentioned; fields and geography source open |
-| Catalogue | Categories, products, fixed pack variants, images | Mentioned; unit/variant rules open |
-| Media | Image URLs and safe YouTube embeds | Storage provider open |
-| Search/filter | Query, category and availability filtering | Mentioned; search scale open |
-| Reviews | Ratings and moderation | Mentioned; eligibility/moderation open |
-| Cart | Persistent customer cart on server | Mentioned; guest merge open |
-| Promotions | Coupons and manual discounts | Mentioned; stacking/limits open |
-| Serviceability | PIN zone lookup before checkout | Multiple zones confirmed; source open |
-| Delivery | Select available slot | Mentioned; capacity/fees/opening rules open |
-| GPS | Optional location sharing with consent | Mentioned; retention open |
-| Payments | UPI/card/netbanking through provider adapter | Mentioned; provider and costs open |
-| COD | Collection at delivery | Mentioned; eligibility/reconciliation open |
-| Orders | Confirmation, history, invoice and tracking | Mentioned; tax/numbering/status rules open |
-| Cancellation | Customer request before packing | Prior summary; exact state transition open |
-| Wallet | Ledger and partial online payment | Mentioned; accounting/refund rules open |
-| Referrals | Reward tracking and issuance | Mentioned; fraud/reversal rules open |
-| Notifications | Website notifications | Mentioned; email/SMS/WhatsApp not confirmed |
-| Deletion | Profile deletion request workflow | Mentioned; legal retention policy open |
-| Admin | Owner dashboard for products, orders, customers | Owner-only stated; single-device enforcement open |
-| Inventory | Adjustments, deductions and low-stock view | Mentioned; reservation timing open |
-| Reports | Revenue/order summaries | Mentioned; metric definitions open |
+| Storefront | Responsive React/Vite/Tailwind grocery browsing and shopping | Current demo exists; production API integration incomplete |
+| Admin | Owner-facing product/order/inventory operations | Current demo exists; server authorization and APIs absent |
+| API boundary | Shared client, demo/API mode and typed adapters | Present; demo remains default; most server routes do not exist |
+| Backend foundation | FastAPI settings, PostgreSQL session, Alembic, health | Current foundation; empty migration; root GET /health only |
+| Catalogue | Categories, products, variants, search and availability | Planned; product/variant/unit/visibility/image rules open |
+| Accounts | Registration, login, profile and customer-owned records | Planned; identifier, password/session policy open |
+| OTP/recovery | Expiring one-use challenge and throttling | Mentioned; provider, purpose, costs, limits and auth method open |
+| Addresses | Saved delivery addresses and PIN association | Planned; required fields, validation/geography source open |
+| Serviceability/delivery | Check PIN and available delivery options | Multiple PIN areas recorded; source, slot capacity, fee/cutoff open |
+| Cart/quote | Persist items and server-computed quote | Planned; guest cart, quantity limits, reservation semantics open |
+| Checkout/orders | Revalidate and create durable order snapshots | Planned; guest/auth, statuses, taxes, numbering, idempotency open |
+| Payments/COD | Provider adapter and verified status; COD collection flow | Mentioned; provider, fees, refund, COD/reconciliation rules open |
+| Inventory | Stock movement and safe low-stock behavior | Planned; on-hand/reserved/deduct timing open |
+| Coupons | Server-side eligibility and redemption | Demo examples only; stacking/limits/discount rules open |
+| Wallet/referrals | Ledger-backed balance/reward tracking | Mentioned/demo placeholders; accounting, expiry, refund/fraud rules open |
+| Reviews | Verified reviews and moderation | Mentioned; eligibility/moderation rules open |
+| Media | Product image hosting and optional video | Provider/ownership/retention open; safe URL/embed rules required |
+| Notifications | Order/status communication | Website notifications mentioned; email/SMS/WhatsApp vendors/channels not selected |
+| GPS | Optional location-assisted address input | Optional proposal; consent, precision, retention open |
+| Deletion/privacy | Customer data request and retention workflow | Mentioned; legal retention/anonymization policy open |
+| Reports | Revenue/order summaries | Demo screens exist; metric definitions/permissions open |
 
-For all money and stock: server recomputes values; mutations are transactional and idempotent; admin actions are audited. Release order proposal: foundation/catalogue, customer/cart/orders, admin fulfilment, approved integrations/loyalty, hardening and deployment.
+## Acceptance invariants for future implementation
 
-## Cross-feature acceptance scenarios
+1. Unpublished/inactive products cannot be added or checked out, including from a stale cart.
+2. Concurrent checkout for the last unit cannot oversell; one request may receive a clear conflict.
+3. New quotes use current price; confirmed orders retain their agreed price/address snapshot.
+4. Payment redirect alone cannot mark a payment complete; verified provider event or approved COD collection is required.
+5. Duplicate idempotency key/webhook does not create duplicate order, charge, ledger event or reward.
+6. A customer cannot access another customer's address/order/invoice by changing an ID.
+7. Stock adjustment records actor, reason, delta and result; product edits cannot silently overwrite inventory.
+8. Backend rechecks PIN serviceability and delivery choice at final order creation.
+9. Cancellation follows the approved transition table and correctly resolves stock/payment effects.
+10. Deletion preserves required records and handles personal profile data under approved retention rules.
 
-1. A product made inactive disappears from public catalogue and cannot be added/checked out even if stale in a cart.
-2. Two customers compete for the last unit: at most one valid checkout reserves it; the other receives a clear conflict and no oversell.
-3. A changed catalogue price is reflected in a new quote; a confirmed order retains its saved line price and total.
-4. A payment redirect says success but webhook is absent: order remains pending until verified provider status/reconciliation.
-5. A duplicate webhook or retry of the same idempotency key creates no duplicate charge, order, ledger event or reward.
-6. A customer cannot read another customer's address/order/invoice by changing an ID.
-7. An admin stock adjustment records actor, reason, delta and resulting stock; no silent direct stock overwrite.
-8. A PIN outside service area cannot proceed to order creation; server rechecks on final submit.
-9. An order cancellation request follows the approved state table and correctly releases/resolves stock/payment.
-10. Deletion request preserves records required by approved retention while restricting/anonymizing personal profile data.
+## Decision gate before each feature
 
-## Requirements requiring product-owner answers
-
-Confirm whether registration requires phone, email or both; password vs OTP login; guest checkout; minimum/maximum quantities; product unit/variant representation; images/video ownership; review eligibility and moderation; zone source and PIN normalization; delivery cutoff/capacity/fee; tax/invoice law and numbering; coupon stacking and usage caps; order transition permissions; COD limits; cancellation cutoff/refunds; wallet funding/refunds/expiry; referral eligibility/reversal; notification channels/consent; deletion and retention. Until answered, UI copy must avoid promising a particular rule.
+Confirm only the decisions needed by the feature, record approver/date in its PR and update API/database docs with the implementation. In particular resolve identity method, guest checkout, product unit/variant model, currency/tax, search scale, delivery source/slots/fees, payment/COD, status transitions, cancellation/refunds, wallet/referrals, notification consent and retention. UI copy must not promise undecided behavior.
