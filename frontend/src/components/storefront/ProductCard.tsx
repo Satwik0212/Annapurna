@@ -80,11 +80,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <>
         <div
           onClick={handleCardClick}
-          className={`group relative rounded-2xl bg-white/85 hover:bg-white border transition-all duration-300 p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-5 cursor-pointer ${
-            isSelected
-              ? 'border-forest ring-2 ring-forest/20 bg-mint/30 shadow-soft'
-              : 'border-line/70 hover:border-forest/40 hover:shadow-soft hover:-translate-y-0.5'
-          } ${isOutOfStock ? 'opacity-85' : ''}`}
+          className={`group relative rounded-2xl bg-white/85 hover:bg-white border transition-all duration-300 p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-5 cursor-pointer ${isSelected
+            ? 'border-forest ring-2 ring-forest/20 bg-mint/30 shadow-soft'
+            : 'border-line/70 hover:border-forest/40 hover:shadow-soft hover:-translate-y-0.5'
+            } ${isOutOfStock ? 'opacity-85' : ''}`}
         >
           {/* Produce Photography */}
           <div className="relative w-full sm:w-36 aspect-[4/5] sm:h-36 shrink-0 rounded-xl overflow-hidden bg-[#F6F7F0] flex items-center justify-center">
@@ -95,9 +94,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 e.stopPropagation();
                 navigate(`/product/${product.id}`);
               }}
-              className={`w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${
-                isOutOfStock ? 'grayscale opacity-75' : ''
-              }`}
+              className={`w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${isOutOfStock ? 'grayscale opacity-75' : ''
+                }`}
               loading="lazy"
             />
 
@@ -233,11 +231,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <>
         <div
           onClick={handleCardClick}
-          className={`group relative rounded-xl bg-white/90 hover:bg-white border transition-all duration-300 p-2.5 flex flex-col justify-between cursor-pointer ${
-            isSelected
-              ? 'border-forest ring-2 ring-forest/20 bg-mint/30 shadow-soft'
-              : 'border-line/70 hover:border-forest/40 hover:shadow-soft hover:-translate-y-0.5'
-          } ${isOutOfStock ? 'opacity-85' : ''}`}
+          className={`group relative rounded-xl bg-white/90 hover:bg-white border transition-all duration-300 p-2.5 flex flex-col justify-between cursor-pointer ${isSelected
+            ? 'border-forest ring-2 ring-forest/20 bg-mint/30 shadow-soft'
+            : 'border-line/70 hover:border-forest/40 hover:shadow-soft hover:-translate-y-0.5'
+            } ${isOutOfStock ? 'opacity-85' : ''}`}
         >
           <div>
             {/* Image */}
@@ -249,9 +246,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   e.stopPropagation();
                   navigate(`/product/${product.id}`);
                 }}
-                className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
-                  isOutOfStock ? 'grayscale opacity-75' : ''
-                }`}
+                className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${isOutOfStock ? 'grayscale opacity-75' : ''
+                  }`}
                 loading="lazy"
               />
 
@@ -350,11 +346,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             setIsTouchedExpanded((prev) => !prev);
           }
         }}
-        className={`group relative rounded-2xl bg-white/80 hover:bg-white border transition-all duration-300 p-3.5 sm:p-4 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-forest focus-visible:border-forest ${
-          isSelected
-            ? 'border-forest ring-2 ring-forest/25 bg-mint/25 shadow-soft'
-            : 'border-line/75 hover:border-forest/45 hover:shadow-soft hover:-translate-y-1'
-        } ${isOutOfStock ? 'opacity-85' : ''}`}
+        className={`group relative rounded-2xl bg-white/80 hover:bg-white border transition-all duration-300 p-3.5 sm:p-4 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-forest focus-visible:border-forest ${isSelected
+          ? 'border-forest ring-2 ring-forest/25 bg-mint/25 shadow-soft'
+          : 'border-line/75 hover:border-forest/45 hover:shadow-soft hover:-translate-y-1'
+          } ${isOutOfStock ? 'opacity-85' : ''}`}
       >
         <div>
           {/* Produce Photography Container */}
@@ -366,9 +361,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 e.stopPropagation();
                 navigate(`/product/${product.id}`);
               }}
-              className={`w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${
-                isOutOfStock ? 'grayscale opacity-75' : ''
-              }`}
+              className={`w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${isOutOfStock ? 'grayscale opacity-75' : ''
+                }`}
               loading="lazy"
             />
 
@@ -436,11 +430,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Controlled Expandable Secondary Row (Revealed on hover, keyboard focus, or touch) */}
           <div
-            className={`transition-all duration-300 ease-out overflow-hidden ${
-              showExpandedInfo
-                ? 'max-h-16 opacity-100 pt-2 mt-2 border-t border-line/60'
-                : 'max-h-0 opacity-0 group-hover:max-h-16 group-hover:opacity-100 group-hover:pt-2 group-hover:mt-2 group-hover:border-t group-hover:border-line/60 group-focus-within:max-h-16 group-focus-within:opacity-100 group-focus-within:pt-2 group-focus-within:mt-2 group-focus-within:border-t group-focus-within:border-line/60'
-            }`}
+            className={`transition-all duration-300 ease-out overflow-hidden ${showExpandedInfo
+              ? 'max-h-16 opacity-100 pt-2 mt-2 border-t border-line/60'
+              : 'max-h-0 opacity-0 group-hover:max-h-16 group-hover:opacity-100 group-hover:pt-2 group-hover:mt-2 group-hover:border-t group-hover:border-line/60 group-focus-within:max-h-16 group-focus-within:opacity-100 group-focus-within:pt-2 group-focus-within:mt-2 group-focus-within:border-t group-focus-within:border-line/60'
+              }`}
           >
             <p className="text-[11.5px] text-muted line-clamp-2 leading-relaxed">
               {product.description}
