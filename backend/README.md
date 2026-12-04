@@ -1,102 +1,91 @@
 # Annapurna Backend (Local Foundation)
 
-Minimal FastAPI + PostgreSQL + SQLAlchemy + Alembic backend foundation for **Annapurna Farm Fresh & Organics**.
+Minimal FastAPI + PostgreSQL + SQLAlchemy + Alembic backend foundation for Annapurna Farm Fresh & Organics.
 
-> **Scope note:** This is local development infrastructure only (not production-ready). It does not yet implement domain tables, authentication, checkout, or ecommerce business logic, and it leaves the existing React/Vite `localStorage` frontend demo untouched.
+> Scope: local development infrastructure only; not production-ready. It provides configuration, database connectivity/session setup, an empty Alembic baseline, and GET /health. It does not yet implement domain tables, authentication, checkout, or ecommerce business APIs. The frontend demo continues to use browser-local storage.
 
-## Supported Python Version
+## Supported Python version
 
-- Python `>=3.11,<3.14` (verified on Python `3.12.8`).
+Python >=3.11,<3.14 (verified on Python 3.12.8).
 
-## Local Setup
+## Local setup
 
-All commands below assume your working directory is `backend/`:
-
-```powershell
-cd backend
-```
+From the repository root, run cd backend once. All subsequent commands assume backend/ is the current working directory.
 
 ### 1. Create and activate a virtual environment
 
-Windows PowerShell:
+Windows PowerShell, starting from the repository root:
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
+    cd backend
+    python -m venv .venv
+    .\.venv\Scripts\Activate.ps1
 
-macOS / Linux:
+macOS/Linux, starting from the repository root:
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
+    cd backend
+    python3 -m venv .venv
+    source .venv/bin/activate
 
 ### 2. Install dependencies
 
-```bash
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-```
+From backend/:
+
+    python -m pip install --upgrade pip
+    pip install -e ".[dev]"
 
 ### 3. Configure environment variables
 
-Copy `.env.example` to `.env` and update `DATABASE_URL` with your local PostgreSQL credentials:
+Copy the safe template and edit backend/.env locally:
 
-```powershell
-Copy-Item .env.example .env
-```
+    Copy-Item .env.example .env
 
-Environment variables:
+Set DATABASE_URL to your local PostgreSQL database. Never commit backend/.env or share its password.
 
 | Variable | Default | Description |
 |---|---|---|
-| `APP_ENV` | `development` | `development`, `test`, `staging`, or `production` |
-| `APP_DEBUG` | `false` | FastAPI debug flag (must be `false` in `staging`/`production`) |
-| `APP_NAME` | `Annapurna API` | OpenAPI application title |
-| `LOG_LEVEL` | `INFO` | Python logging level |
-| `DATABASE_URL` | `None` | PostgreSQL SQLAlchemy URL (`postgresql+psycopg://...`). Required in `staging`/`production`. |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated allowed frontend origins |
+| APP_ENV | development | development, test, staging, or production |
+| APP_DEBUG | false | FastAPI debug flag; must be false in staging/production |
+| APP_NAME | Annapurna API | OpenAPI application title |
+| LOG_LEVEL | INFO | Python logging level |
+| DATABASE_URL | unset | PostgreSQL SQLAlchemy URL; required in staging/production |
+| CORS_ALLOWED_ORIGINS | http://localhost:5173 | Comma-separated allowed frontend origins |
 
-### 4. Run database migrations (when PostgreSQL is running)
+### 4. Run the database migration
 
-Ensure your local PostgreSQL database exists and `DATABASE_URL` is set in `.env`, then run:
+Ensure PostgreSQL is running, the database exists, and DATABASE_URL is configured. From backend/:
 
-```bash
-alembic upgrade head
-```
+    alembic upgrade head
 
-Note: Revision `20261204_0001` (`initial_baseline`) is an intentionally empty baseline migration with no application tables yet.
+Revision 20261204_0001 (initial_baseline) is intentionally empty; it creates no application tables. Add domain schema only through reviewed Alembic revisions.
 
 ### 5. Start the API server
 
-```bash
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
+From backend/:
 
-## Health Endpoint (`GET /health`)
+    uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-The `GET /health` endpoint distinguishes **process liveness** from **database readiness**:
+Open http://127.0.0.1:8000/health. The health route is at the root path; the backend does not yet expose versioned business API endpoints.
 
-```json
-{
-  "status": "ok",
-  "service": "annapurna-api",
-  "environment": "development",
-  "database": "ready"
-}
-```
+## Health endpoint: GET /health
 
-- `status`: `"ok"` indicates the FastAPI process is running and serving HTTP requests.
-- `database`:
-  - `"ready"` — PostgreSQL responded to `SELECT 1`.
-  - `"not_configured"` — `DATABASE_URL` is not set (allowed in local `development`/`test` mode).
-  - `"unavailable"` — `DATABASE_URL` is set, but PostgreSQL could not be reached.
+Example response:
 
-No database URLs, credentials, or exception stack traces are exposed in `/health` responses.
+    {
+      "status": "ok",
+      "service": "annapurna-api",
+      "environment": "development",
+      "database": "ready"
+    }
 
-## Running Backend Tests
+- status=ok means the FastAPI process is responding.
+- database=ready means PostgreSQL responded to SELECT 1.
+- database=not_configured means DATABASE_URL is unset; allowed in local development/test.
+- database=unavailable means a configured database could not be reached.
 
-```bash
-pytest
-```
+The response does not include database URLs, credentials, or exception traces.
+
+## Tests
+
+Install development dependencies, then from backend/ run:
+
+    pytest
