@@ -1,28 +1,48 @@
-# Project Idea and Structure
+# Project Idea and Repository Structure
 
-## Purpose and scope
+## Purpose
 
-Build Annapurna Farm Fresh and Organics as a B2C grocery ecommerce website with customer shopping and owner operations. Confirmed: web first with mobile later; one fulfilment warehouse; multiple delivery PIN-code zones; owner-only admin was stated. The confirmed stack is React/Vite/Tailwind, Python/FastAPI, PostgreSQL/SQLAlchemy/Alembic and REST.
+Annapurna Farm Fresh & Organics is planned as a web-first B2C grocery ecommerce service with a customer storefront and owner-facing operations. The planning record describes one fulfillment warehouse, multiple PIN-code delivery areas, and an owner-only admin. A future mobile experience is possible but not part of the current web baseline.
 
-## Proposed repository map
+## Confirmed planning stack
 
-```text
-annapurna/
-  frontend/src/{app,components,features,lib,pages,styles}/
-  backend/app/{api,core,db,models,schemas,services,repositories}/
-  backend/migrations/              # Alembic
-  docs/                             # this handover
-  infra/                            # deploy config, never secrets
-  .github/workflows/
-  .env.example
-```
+- Frontend: React, Vite, TypeScript, Tailwind CSS.
+- Backend: Python and FastAPI.
+- Data: PostgreSQL, SQLAlchemy, Alembic.
+- Integration: REST over HTTP(S).
 
-Monorepo is a proposal to simplify two-person coordination. Keep customer UI, admin UI, API and persistence as separate modules. No secrets or production data belong in Git.
+This stack description records the selected direction; it does not mean every business module has been implemented.
 
-## Scope boundary
+## Current repository layout
 
-Planning covered catalogue, account, cart, checkout, order tracking, admin/inventory and possible payment, OTP, wallet, referrals, coupons, GPS and notifications. Detailed rules/providers remain open; see features.md. Native app, marketplace, multiple warehouses, ERP and delivery fleet dispatch are not established requirements.
+The repository is a monorepo, now established in main by merged PR #5 (merge commit 728a2ab):
+
+    .github/workflows/frontend-ci.yml   Frontend install/build CI
+    backend/
+      app/api/                          Current HTTP routes (health only)
+      app/core/                         Settings/configuration
+      app/db/                           SQLAlchemy base, engine and sessions
+      migrations/                       Alembic environment and revisions
+      tests/                            Backend foundation tests
+      pyproject.toml, alembic.ini, README.md
+    docs/                               Handover, contracts, schema and workflow
+    frontend/
+      public/                           Static frontend assets
+      src/                              React application and API boundary
+      package.json, vite.config.ts
+    README.md
+    SPEC.md
+
+Use the actual directories already in the repository. The modular subdirectories described in backend.md are target proposals; do not create every planned module in advance. There is no approved infra/ directory or root .env.example in the current baseline. Frontend and backend environment templates live in their respective directories.
+
+## Current product scope
+
+The repository currently contains the clickable storefront/admin demo and a backend foundation. The demo's localStorage state is not production persistence. Catalogue, accounts, cart, checkout, order tracking, inventory, admin operations, payments, OTP, wallet, referrals, coupons, GPS and notifications are planning features with varying approval status; use features.md to see what remains open. The only backend route presently implemented is GET /health at the root path.
+
+## Out of scope unless later approved
+
+A native mobile app, marketplace, multiple warehouses, ERP, and delivery-fleet dispatch are not established requirements. Do not build them from implication.
 
 ## Delivery principles
 
-Prioritize the catalogue-to-order path, preserve correct money and stock transactions, agree contracts before parallel implementation, and label unapproved behavior as a proposal rather than a requirement.
+Work from shared main, deliver feature-sized PRs, agree contracts before parallel interface work, and distinguish current code from target design. Preserve money, inventory, authorization and privacy invariants. Do not turn a design recommendation, example provider, or demo setting into a client decision.

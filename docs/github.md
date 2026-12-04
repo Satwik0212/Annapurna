@@ -1,39 +1,51 @@
 # GitHub Collaboration Guide
 
-## Repository setup
+## Repository baseline
 
-Monorepo is a proposal. Protect the default branch; require pull requests and at least one review where practical. Add `.gitignore` for `.env`, virtual environments, build outputs, local databases, uploads, logs and IDE secrets. Commit `.env.example` with placeholder names only.
+The monorepo is already in main. Work in the shared Annapurna repository with frontend/, backend/, docs/, .github/workflows/, README.md and SPEC.md at the root. PR #5 merged this structure as commit 728a2ab. Do not create a second repository/project structure or repeat the migration.
+
+A frontend CI workflow exists at .github/workflows/frontend-ci.yml. It runs npm ci and npm run build from frontend/ on pull requests targeting main. The backend tests are not currently part of this CI workflow; do not claim they run automatically unless a workflow is added and verified.
 
 ## Daily workflow
 
-1. Pull latest default branch before starting.
-2. Create focused branch: `feat/catalogue-api`, `feat/cart-ui`, `fix/stock-race`.
-3. Keep one logical change per branch; avoid editing another owner's files without coordination.
-4. Commit clear, small changes. Never commit secrets or real customer/payment data.
-5. Open PR with purpose, affected modules, contract/schema changes, migration notes, screenshots when UI changes, and manual verification notes.
-6. Review for behavior, security, API compatibility, migration impact and ownership overlap.
-7. Resolve review, merge only after required checks, then delete branch and update local checkout.
+1. Make sure local main is synchronized with origin/main before starting a feature.
+2. Create a focused branch from main, such as feat/catalogue-api, feat/cart-ui, or fix/stock-race.
+3. Keep one coherent feature/work package on the branch. Avoid unrelated formatting churn and avoid editing the other person's owned files without coordination.
+4. Commit meaningful, reviewable changes. Never include real secrets, local .env files, database dumps, or real customer/payment data.
+5. Open a PR into main once the package is complete enough for review. Include outcome, ownership/paths, contract/schema changes, migration notes, exact verification and remaining decisions.
+6. Review behavior, security, API compatibility, schema/migration impact, and shared-file ownership.
+7. Address review feedback on the same branch. Merge only when the required checks pass and the review is complete. Then update local main before starting the next branch.
 
-## Conflict prevention
+Santosh owns frontend and assigned API route/service modules. Satwik owns database foundation, schema/models, migrations and transaction-critical persistence. Exact backend file ownership is declared per feature package. Both coordinate contracts; never have two branches independently create competing Alembic revisions.
 
-Santosh owns frontend and customer-facing/operational backend modules. Satwik owns DB foundation, models/migrations and transaction-critical backend primitives. Exact overlapping backend files must be agreed before work begins. API changes are shared: update `API contracts.md`, OpenAPI and both implementations in one coordinated change. Satwik reviews schema/migrations; Santosh checks frontend contract impact. Never have two branches independently edit the same migration; coordinate a single migration owner.
+## PR sizing and parallel work
 
-## Pull request safety
+Use feature-sized PRs, not a PR for every tiny task. For work crossing UI/API/schema, agree a fixture and file owners first. The database/schema owner can deliver persistence while the frontend owner builds against that fixture; state dependencies and merge order in PR descriptions. Keep dependent work on feature branches rather than introducing a separate permanent review folder.
 
-Do not force-push shared branches, merge unreviewed migrations, or deploy from a feature branch. Keep commits reversible. For production schema changes, take a verified backup, use a reviewed migration and documented rollback/forward-fix. Secrets belong in protected deployment configuration, not GitHub files or issues.
+## Pull request checklist
 
-## Suggested branch and review map
+- [ ] Explains delivered behavior and out-of-scope behavior.
+- [ ] Lists author, reviewer, exact paths, and dependent PRs.
+- [ ] Links updated API contract/OpenAPI fixture and database/migration notes.
+- [ ] Lists exact commands run and their actual results.
+- [ ] Includes UI screenshots or manual verification notes when useful.
+- [ ] Records confirmed decisions, open items, deployment/configuration changes, and rollback considerations.
+- [ ] Contains no secrets, real customer data, or production credentials.
 
-Examples: `feat/catalogue-ui` (Santosh), `feat/catalogue-api` (coordinated), `feat/db-catalogue` (Satwik), `feat/checkout-contract` (shared), `fix/stock-reservation` (Satwik lead), `docs/api-contracts` (shared). Branch names are examples only. PR ownership follows `santosh.md` and `satwik.md`; when a feature crosses UI/API/schema, split work into dependent PRs or one coordinated PR with clear reviewers and migration ordering.
+## Conflict prevention and migrations
 
-## Conflict and migration procedure
+Before overlapping work, write down owned paths, expected API/schema, dependencies, reviewer and merge order. If a contract changes, update the shared contract and fixture first, then notify both contributors. For a migration conflict, stop competing edits; Satwik owns the canonical migration sequence. Never delete another migration or rewrite a migration that has already merged/shared. Review generated SQL, test empty install and upgrade path, and document data-risk/forward-fix.
 
-Before starting overlapping work, post a short agreement in the issue/PR: files owned, expected API, schema dependency, reviewer and merge order. For a migration conflict, stop generation; Satwik rebases on latest default branch and creates one new revision containing both intended changes after checking dependencies. Never resolve by deleting another migration or renumbering shared history. If a contract changed during parallel work, pause implementation, update API document/OpenAPI and notify both contributors, then resume against the agreed payload.
+## Security and release hygiene
 
-## Definition of ready and done
+Use named accounts, MFA and least privilege where available. Enable branch protection, secret scanning and protected deployment environments where repository/account settings permit; these are recommendations, not verified settings. Secrets belong in protected deployment configuration. Do not paste logs with private customer data into PRs/issues. Deploy only from reviewed main/releases, not a feature branch. Revoke and rotate a leaked credential immediately.
 
-Ready: user behavior and open decisions identified; API/schema dependency known; owner assigned; acceptance examples written. Done: code reviewed, contract/database docs updated, authorization and failure cases considered, migration reviewed where applicable, manual behavior notes included, no secrets or real personal data, and merged default branch is deployable. CI checks are to be selected by the team; these documents do not assume specific tools are configured.
+## Branch naming examples
 
-## GitHub security and release hygiene
+- feat/catalogue-persistence — Satwik lead
+- feat/catalogue-ui — Santosh lead
+- feat/checkout-contract — shared contract work
+- fix/stock-reservation — Satwik lead, coordinate API consumer impact
+- docs/source-of-truth-alignment — documentation-only coordination
 
-Enable branch protection and secret scanning where available; require MFA on accounts; give least privilege to collaborators; use protected environment approvals for production secrets/deployments. Do not paste production logs containing personal data into issues. Tag releases only from reviewed default branch; record migration version and deployment notes. Revoke leaked credentials immediately and rotate provider/webhook secrets.
+Names are examples, not reserved branches. After merge, delete a branch only when no one needs it and the PR is confirmed merged.

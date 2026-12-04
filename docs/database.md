@@ -1,59 +1,70 @@
-# PostgreSQL Schema Proposal
+# Database Design: Proposed PostgreSQL Schema
 
-Schema is proposed because the planning chat selected PostgreSQL/SQLAlchemy/Alembic but did not approve table-level details. Satwik owns schema and migrations. Use UUID or equivalent opaque primary keys, UTC timestamps, foreign keys, explicit constraints, indexes based on query patterns, and soft deletion only where policy requires it.
+## Current state versus proposal
 
-## Core entities
+The technology choice is confirmed: PostgreSQL with SQLAlchemy/Alembic. The current merged initial migration 20261204_0001 is intentionally empty. No tables below exist yet. This document is a proposed domain schema; Satwik owns the actual model/migration design and must close each decision gate before creating tables. Never use this proposal as evidence of a live schema.
 
-| Table | Key fields and relationships |
+## Shared conventions (proposal)
+
+- Opaque UUID IDs; never encode personal data in identifiers.
+- Store instants as timestamptz in UTC; return ISO-8601 UTC.
+- Use integer amount_minor plus explicit ISO currency, or an approved fixed-precision NUMERIC alternative. The API draft uses amount_minor/currency. Currency and tax representation still require approval. Never use floating point for money.
+- Use explicit foreign keys and named constraints. Add indexes based on real query patterns.
+- Add created_at/updated_at to mutable records; actor fields where operationally needed.
+- Soft-delete/archive catalog records only when history references require it. Financial/order history must not cascade-delete.
+
+## Proposed table inventory
+
+| Table | Core purpose and important columns |
 |---|---|
-| customers | id, name, email/phone unique as approved, password_hash, status, created_at |
-| addresses | id, customer_id FK, recipient/contact/address fields, pincode, optional coordinates/consent |
-| categories | id, parent_id self-FK, name, slug, active, sort_order |
-| products | id, category_id FK, name, slug, description, active, media references |
-| product_variants | id, product_id FK, SKU, pack label, unit, price_minor, active |
-| inventory | variant_id PK/FK, on_hand, reserved, updated_at; nonnegative checks |
-| carts / cart_items | customer_id unique cart; variant FK, quantity positive, unique cart+variant |
-| delivery_zones | id, pincode, active, service rules |
-| delivery_slots | id, zone FK, start/end UTC, capacity, active |
-| orders | id, customer_id FK, address snapshot, status, totals, payment state, created_at |
-| order_items | id, order_id FK, variant/product snapshot, quantity, unit price and line total |
-| order_status_events | order_id FK, old/new status, actor, reason, timestamp |
-| payments | id, order_id FK, provider, provider reference, amount, currency, status |
-| payment_events | provider event ID unique, payment FK, received/processed timestamps |
-| inventory_movements | variant FK, delta, reason, order/reference, actor, timestamp |
-| coupons / coupon_redemptions | rule fields, usage limits, customer/order references |
-| wallet_accounts / wallet_ledger | customer FK; immutable signed entries and unique source event |
-| referrals | referrer/referred customer FKs, status, qualifying order |
-| reviews | customer/product/order FKs, rating, text, moderation status |
-| notifications | customer FK, type, safe payload, read_at, created_at |
-| admin_audit_events | actor, action, entity, request ID, safe change summary |
+| customers | Customer identity/profile, normalized email/phone where approved, password_hash if password login selected, status, timestamps |
+| customer_sessions or auth_sessions | Revocable session/refresh records if selected; hashed credential, expiry, revoked_at, actor/device metadata minimized |
+| otp_challenges | Hashed one-use code, purpose, destination reference, expiry, attempts, consumed_at; add only if OTP is selected |
+| addresses | customer_id FK, recipient/contact, address lines, locality, normalized PIN, optional coordinates and consent metadata |
+| categories | parent_id self-FK, name, unique slug, active, sort_order |
+| products | category_id FK, name, unique slug, description, publish/active state, media references |
+| product_variants | product_id FK, SKU unique where used, label/unit, price_minor, currency, active |
+| inventory | variant_id PK/FK, on_hand, reserved, updated_at; only after stock meaning is agreed |
+| inventory_reservations | order/variant, quantity, status, expires_at; if reservation model is selected |
+| inventory_movements | variant, delta, reason, source reference, actor, request/idempotency reference, timestamp |
+| carts and cart_items | customer or approved guest key; unique cart+variant; positive quantity |
+| delivery_zones | normalized PIN/service area, active, policy reference; source of truth still open |
+| delivery_slots | zone_id FK, start/end, capacity and active state; timezone/capacity policy open |
+| orders | customer FK if applicable, immutable address snapshot, status, money components/currency, idempotency reference, timestamps |
+| order_items | order FK, product/variant snapshots, quantity, unit/line amount and currency |
+| order_status_events | order FK, previous/new status, actor, reason, request id and timestamp |
+| payments | order FK, provider, reference, amount/currency, status, idempotency metadata |
+| payment_events | provider-scoped event ID unique, payment FK, payload hash, received/processed timestamps |
+| coupons and coupon_redemptions | rule/limits and order/customer redemption records; policy open |
+| wallet_accounts and wallet_ledger | customer/currency; immutable signed entries with unique source event; include only if approved |
+| referrals | referrer/referred customer, status, qualifying order and idempotent reward reference |
+| reviews | customer/product/order references, rating/text, moderation status; eligibility open |
+| notifications | customer, channel/type, safe payload, delivery/read state; channels/provider open |
+| admin_audit_events | actor, action, entity, request id, safe change summary and timestamp |
 
-## Integrity rules
+Names and columns are design proposals, not frozen migrations. Avoid creating optional tables until the feature is approved.
 
-Prices and order lines are snapshots; historical order totals do not change when catalogue prices change. Use integer minor units with an explicit ISO currency (INR likely; confirm) or PostgreSQL NUMERIC with fixed scale. Do not use float. Unique constraints prevent duplicate SKU, provider event and wallet source event. Inventory updates are atomic and nonnegative. Wallet ledger is append-only; balance reconciliation is required. Store payment tokens only if provider design and security review permit; never store card security codes.
+## Constraints and relationships to review
 
-## Decisions before migrations
+- Product slug and any SKU uniqueness; category parent cannot self-reference.
+- Variant price cannot be negative. Currency must be explicit.
+- Cart quantity is positive; unique cart+variant prevents duplicate lines.
+- Inventory values are nonnegative. reserved <= on_hand only if that definition is adopted.
+- Order item quantity is positive; snapshots remain immutable after confirmation.
+- Slot start precedes end; capacity is nonnegative.
+- Payment/event uniqueness is scoped to provider and event/reference as appropriate.
+- Wallet source event is unique to make retries safe; ledger entries are append-only.
+- Customer email/phone uniqueness only after identity policy is decided; partial unique indexes may be needed for nullable fields.
+- Restrict deletion of customers/products referenced by financial/order history. Use governed anonymization for personal data.
 
-Confirm currency/tax representation, variant unit model, stock reservation lifecycle, order state machine, address snapshots, deletion/retention, coupon stacking, wallet/referral accounting, invoice fields/numbering and whether guest carts exist. Use Alembic revisions; never manually edit an already-shared migration. Large changes use expand/migrate/contract.
+## Inventory and ledger decision gate
 
-## Relationship and delete policy proposal
+Candidate model: on_hand is physical stock and reserved is unexpired held stock; available = on_hand - reserved. A reservation row is keyed by order/variant with an expiry. Capture reduces on_hand and reserved consistently; cancellation/expiry releases the reservation. Alternative is deduction on order creation with compensating movement. Choose one before checkout code. Record every stock adjustment/reservation/capture/release/return as immutable movement. Wallet balance should derive from an immutable ledger or a reconciled transactional balance; accounting, expiry and refund rules are open.
 
-One customer has many addresses, orders, reviews, notifications and wallet entries; one cart per authenticated customer; one category may parent many child categories and contain many products; one product has one or more variants; one variant has one inventory record; one order has many immutable order items, status events and payment attempts. A zone has many slots. A coupon has many redemptions. A referral connects referrer and referred customer, with uniqueness rules preventing repeated reward attribution.
+## Index proposal
 
-Use `ON DELETE RESTRICT` for financial/order history references. Prefer status/archival flags for catalogue records referenced by orders. Customer deletion must be a governed anonymization/deletion workflow; do not cascade-delete orders or financial ledgers. Purge or anonymize personal data only according to approved retention policy. Address snapshot on order preserves fulfilment evidence even if a saved address changes.
+Start with primary/foreign-key indexes and measured query needs. Candidate indexes include products(active, category_id), unique slug/SKU, addresses(customer_id), orders(customer_id, created_at desc), orders(status, created_at), order_items(order_id), provider-scoped payment event ID, inventory movements(variant_id, created_at), delivery zones(normalized_pin), slots(zone_id, start_at), and audit events(entity, created_at)/(actor, created_at). Validate query plans; every index adds write/storage cost.
 
-## Columns and constraints to consider
+## Alembic process
 
-All mutable entities: `created_at`, `updated_at`; selected records also `created_by`, `updated_by`. Use `timestamptz` and UTC. `customers.email_normalized` and/or `phone_e164` have unique indexes only when present; database constraint must match the chosen identity policy. Product `slug` and variant SKU unique. `product_variants.price_minor >= 0`; inventory `on_hand >= 0`, `reserved >= 0`, and `reserved <= on_hand` if that is the adopted definition. Cart quantity positive. Ratings within approved range (likely 1–5; confirm). Slot start precedes end and capacity is nonnegative. Payment provider reference and event ID uniqueness scoped to provider. Ledger source event unique to make retries safe.
-
-## Index proposal (validate with queries)
-
-Index foreign keys used in joins. Products: active/category/slug; variants: product/active/SKU; addresses by customer; cart items by cart; orders by `(customer_id, created_at DESC)` and `(status, created_at)`; order items by order; payment events by provider/event ID unique; inventory movements by variant/time; delivery zones by normalized PIN; slots by zone/start; audit events by entity/time and actor/time. Do not add every possible index: writes and disk cost increase; verify query plan before/after.
-
-## Inventory and ledger semantics
-
-Choose one inventory definition and use it everywhere. Proposal: `on_hand` is physically sellable stock count; `reserved` is stock held for unexpired checkout/order; available is `on_hand - reserved`. Reservation rows keyed by order/variant record quantity and expiry. On confirmation, reduce on_hand and reserved consistently; on cancellation/expiry, release reservation. Alternative is deduction at order creation with compensating movement. Pick one before writing endpoints. Maintain immutable `inventory_movements` for receipts, adjustments, reservation capture/release and returns. Wallet ledger entries are signed, immutable, currency-specific; calculate balance by sum or a transactionally maintained balance reconciled to sum.
-
-## Alembic operating procedure
-
-One migration author (Satwik) per revision. Pull latest before generating. Inspect generated SQL for unwanted drops/renames; add data migration explicitly. Test an empty install and upgrade from prior schema. Avoid destructive migration combined with code rollout: expand schema, deploy compatible code, backfill, then contract in a later release. Back up before production migration and define a forward-fix if rollback would lose writes. Never alter a revision already merged/shared.
+One canonical revision author per feature: Satwik coordinates the schema history. Generate only after updating from latest main; inspect SQL for drops/renames; explicitly write data migrations. Test empty installation and upgrade from the previous revision. Never edit a merged/shared revision. For production use backup, staged rollout, expand/migrate/contract for breaking changes, and a forward-fix plan. Application rollback does not automatically reverse database writes.
