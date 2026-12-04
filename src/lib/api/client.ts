@@ -88,5 +88,12 @@ export const apiClient = {
   delete: <T>(path: string, init?: RequestInit) =>
     apiRequest<T>(path, { ...init, method: 'DELETE' }),
 
-  getHealth: () => apiRequest<HealthResponse>('/health', { method: 'GET' }),
+  getHealth: async (): Promise<HealthResponse> => {
+    const baseOrigin = API_BASE_URL.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '');
+    const res = await fetch(`${baseOrigin}/health`, { method: 'GET' });
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
+    }
+    return (await res.json()) as HealthResponse;
+  },
 };
