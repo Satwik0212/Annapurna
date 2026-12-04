@@ -1,0 +1,153 @@
+import { apiClient } from './client';
+import { isDemoMode } from './config';
+import type { Money, PaginatedList } from './types';
+
+export interface ServiceabilityResponse {
+  serviceable: boolean;
+  available_slots: Array<{
+    id: string;
+    label: string;
+    start_utc?: string;
+    end_utc?: string;
+  }>;
+}
+
+export interface CartItemPayload {
+  variant_id: string;
+  quantity: number;
+}
+
+export interface CartResponse {
+  items: Array<{
+    variant_id: string;
+    quantity: number;
+    display_price?: Money;
+  }>;
+}
+
+export interface QuoteRequest {
+  address_id: string;
+  slot_id?: string;
+  coupon_code?: string;
+  wallet_amount_minor?: number;
+}
+
+export interface QuoteResponse {
+  quote_id: string;
+  expires_at: string;
+  items: Array<{
+    variant_id: string;
+    name: string;
+    quantity: number;
+    unit_price: Money;
+    line_total: Money;
+  }>;
+  subtotal: Money;
+  discount: Money;
+  delivery_fee: Money;
+  tax: Money;
+  total: Money;
+  wallet_applied: Money;
+  amount_due: Money;
+  issues: string[];
+}
+
+export interface CreateOrderRequest {
+  address_id: string;
+  slot_id?: string;
+  coupon_code?: string;
+  payment_method: string;
+  wallet_amount_minor?: number;
+}
+
+export interface OrderSummary {
+  id: string;
+  number: string;
+  status: string;
+  payment_status: string;
+  total: Money;
+  created_at: string;
+}
+
+export interface OrderDetail extends OrderSummary {
+  items: Array<{
+    variant_id: string;
+    name: string;
+    quantity: number;
+    unit_price: Money;
+    line_total: Money;
+  }>;
+  payment_action?: Record<string, unknown>;
+}
+
+export const ordersApi = {
+  checkServiceability(pincode: string): Promise<ServiceabilityResponse> {
+    if (isDemoMode()) {
+      return Promise.resolve({
+        serviceable: true,
+        available_slots: [
+          { id: 'morning', label: 'Morning (6 AM - 9 AM)' },
+          { id: 'evening', label: 'Evening (4 PM - 7 PM)' },
+        ],
+      });
+    }
+    return apiClient.post<ServiceabilityResponse>('/serviceability/check', {
+      pincode,
+    });
+  },
+
+  getCart(): Promise<CartResponse> {
+    if (isDemoMode()) {
+      return Promise.resolve({ items: [] });
+    }
+    return apiClient.get<CartResponse>('/cart');
+  },
+
+  upsertCartItem(variantId: string, quantity: number): Promise<CartResponse> {
+    if (isDemoMode()) {
+      return Promise.resolve({ items: [{ variant_id: variantId, quantity }] });
+    }
+    return apiClient.put<CartResponse>(
+      `/cart/items/${encodeURIComponent(variantId)}`,
+      { quantity }
+    );
+  },
+
+  removeCartItem(variantId: string): Promise<void> {
+    if (isDemoMode()) {
+      return Promise.resolve();
+    }
+    return apiClient.delete<void>(`/cart/items/${encodeURIComponent(variantId)}`);
+  },
+
+  getCheckoutQuote(payload: QuoteRequest): Promise<QuoteResponse> {
+    return apiClient.post<QuoteResponse>('/checkout/quote', payload);
+  },
+
+  createOrder(
+    payload: CreateOrderRequest,
+    idempotencyKey: string
+  ): Promise<OrderDetail> {
+    return apiClient.post<OrderDetail>('/orders', payload, {
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+      },
+    });
+  },
+
+  getOrders(cursor?: string): Promise<PaginatedList<OrderSummary>> {
+    const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    return apiClient.get<PaginatedList<OrderSummary>>(`/orders${qs}`);
+  },
+
+  getOrderById(orderId: string): Promise<OrderDetail> {
+    return apiClient.get<OrderDetail>(`/orders/${encodeURIComponent(orderId)}`);
+  },
+
+  cancelOrder(orderId: string, reason?: string): Promise<OrderDetail> {
+    return apiClient.post<OrderDetail>(
+      `/orders/${encodeURIComponent(orderId)}/cancel`,
+      reason ? { reason } : {}
+    );
+  },
+};
