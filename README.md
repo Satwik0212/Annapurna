@@ -149,3 +149,13 @@ Before promoting to production, the following business items must be signed off 
 5. **Referral Program Economics**:
    - Final reward amounts for referrer and referred customer (currently ₹100 / ₹50 sample placeholders).
 
+
+---
+
+## 🔌 Frontend-to-Backend API Configuration (Phase 1 Seam)
+
+By default, the frontend runs in **`demo` mode** using the in-browser `AppStoreContext` (`localStorage`) via `src/lib/api/demoAdapter.ts`.
+
+To point the API client (`src/lib/api/client.ts`) at a local FastAPI backend:
+1. Copy `.env.example` to `.env.local` (never commit `.env.local` or secrets).
+2. Set `VITE_DATA_MODE=api` and `VITE_API_BASE_URL=http://localhost:8000/api/v1` (or your configured `/api/v1` origin).
